@@ -27,8 +27,9 @@ def _ent(datos):
     f = next((c for c in ("cve_ent", "ubica_geo", "cvegeo", "ent") if c in datos.columns), None)
     if f is None:
         return None
-    n = b.numeros(datos[f])
-    largo = 5 if f in ("ubica_geo", "cvegeo") else 2
+    if f in ("ubica_geo", "cvegeo"):
+        return b.clave_municipal(datos[f]).str[:2]
+    n, largo = b.numeros(datos[f]), 2
     return pd.Series([None if v != v else str(int(v)).zfill(largo)[:2] for v in n], index=datos.index, dtype=object)
 
 

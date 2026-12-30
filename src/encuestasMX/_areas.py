@@ -5,6 +5,7 @@ from scipy.optimize import minimize_scalar
 
 from territorioMX._comun import alto, avisar, como_lista, pl, y_lista
 
+from ._base import numero_seguro
 from ._diseno import calificar
 
 
@@ -21,7 +22,12 @@ def estimar_areas(directas, covariables, area=None, estimacion="estimacion", err
             alto(f"No encontré la columna {v!r}.")
     propias = [c for c in covariables if c in directas.columns]
     faltan = [c for c in covariables if c not in propias]
-    d = pd.DataFrame({"area": directas[area].astype(str), "y": directas[estimacion].astype(float), "se": directas[error].astype(float), **{c: directas[c] for c in propias}})
+    d = pd.DataFrame({"area": directas[area].astype(str), "y": numero_seguro(directas[estimacion], estimacion), "se": numero_seguro(directas[error], error), **{c: directas[c] for c in propias}})
+    if directas[area].isna().any():
+        alto(f"{area} tiene áreas sin nombre.")
+    if d["area"].duplicated().any():
+        alto(f"Hay áreas repetidas en directas: {y_lista(d.loc[d['area'].duplicated(), 'area'].unique()[:4])}.",
+             "El modelo necesita una fila por área; si estimaste por más de una variable, filtra primero.")
     todas = isinstance(areas, str) and areas == "todas"
     base = list(dict.fromkeys(([] if todas or areas is None else [str(x) for x in como_lista(areas)]) + list(d["area"])))
     ctx = None
@@ -76,7 +82,12 @@ def estimar_areas(directas, covariables, area=None, estimacion="estimacion", err
         cd, ce = out["cv_directa"][m], out["cv_eblup"][m]
         avisar(True, "✔", f"Modelo de Fay-Herriot con {m.sum()} áreas con muestra y {k} {pl(k, 'covariable', 'covariables')}.")
         avisar(True, "ℹ", f"El coeficiente de variación bajó {round(100 * np.nanmedian(1 - ce / cd))} % en la mediana de las áreas; las de precisión baja pasaron de {(cd > 30).sum()} a {(ce > 30).sum()}.")
-        ns = int((con & ~m).sum())
+        nulas, vacias = int((con & ~m & ~np.isnan(y)).sum()), int((~con).sum())
+        if nulas:
+            avisar(True, "!", f"{nulas} {pl(nulas, 'área con muestra no tiene', 'áreas con muestra no tienen')} error estándar utilizable y no {pl(nulas, 'entró', 'entraron')} al ajuste: su resultado viene sólo del modelo.")
+        if vacias:
+            avisar(True, "!", f"{vacias} {pl(vacias, 'área quedó', 'áreas quedaron')} sin estimación porque falta alguna covariable.")
+        ns = int((con & np.isnan(y)).sum())
         if ns:
             avisar(True, "!", f"{ns} {pl(ns, 'área sin muestra recibió', 'áreas sin muestra recibieron')} la predicción del modelo: depende por completo de las covariables.")
     return out

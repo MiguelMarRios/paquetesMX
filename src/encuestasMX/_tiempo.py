@@ -10,7 +10,7 @@ from territorioMX._comun import alto, avisar, como_lista, lista_corta, num, pl, 
 
 from . import _base as b
 from ._codificar import exige_crudos
-from ._diseno import disenar, grupos_de, influencia
+from ._diseno import avisar_faltantes, disenar, grupos_de, influencia
 
 TAMANOS = ["Menos de 2,500", "2,500 a 14,999", "15,000 a 99,999", "100,000 y más"]
 _MAPAS = {"enigh": dict(geo="ubica_geo", sexo="sexo_jefe", mujer=2, edad="edad_jefe", tam=["tam_loc"], mapa={1: 3, 2: 2, 3: 1, 4: 0}),
@@ -61,7 +61,7 @@ def armonizar(datos, mensajes=True):
     ent, mun, tam = primera(m.get("ent")), primera(m.get("mun")), primera(m.get("tam"))
     n = {}
     if m.get("geo") in datos.columns:
-        g = _dos(datos[m["geo"]], 5)
+        g = b.clave_municipal(datos[m["geo"]])
         n["cve_ent"], n["cvegeo"] = g.str[:2], g
     elif ent:
         n["cve_ent"] = _dos(datos[ent], 2)
@@ -185,6 +185,25 @@ def revisar_variables(*tablas, variables=None, max_categorias=20):
     return pd.DataFrame(f, columns=["variable", *olas, "en_todas", "categorias_cambian", "nota"])
 
 
+def _mismo_tipo(partes):
+    """Un año leído como texto ("01") y otro como número (1) se apilarían como dos categorías distintas."""
+    for c in partes[0].columns:
+        num_ = [pd.api.types.is_numeric_dtype(p[c]) for p in partes]
+        txt = [p[c].dropna() for p, n in zip(partes, num_) if not n]
+        if not any(num_) or not any(len(t) for t in txt):
+            continue
+        u = {str(z).strip() for t in txt for z in t.unique()} - {""}
+        if not u or not all(b.es_numero(z) for z in u):
+            continue
+        clave = all(z.isdigit() for z in u) and any(z.startswith("0") and len(z) > 1 for z in u) and len({len(z) for z in u}) == 1
+        ancho = len(next(iter(u)))
+        for p, n in zip(partes, num_):
+            if clave and n:
+                p[c] = pd.Series([None if z != z else str(int(z)).zfill(ancho) for z in p[c].to_numpy(float, na_value=np.nan)], index=p.index, dtype=object)
+            elif not clave and not n:
+                p[c] = b.numeros(p[c])
+
+
 def apilar_ediciones(*tablas, variables=None, solo_comunes=False, cruzar_rupturas=False, mensajes=True):
     """Junta la misma tabla de varias ediciones y avisa qué falta, qué cambió y si hubo ruptura de serie."""
     t, aa, olas = _tablas(tablas)
@@ -199,7 +218,7 @@ def apilar_ediciones(*tablas, variables=None, solo_comunes=False, cruzar_ruptura
     renombres = []
     # fac y fac_tri en la ENOE son lo mismo: se queda el nombre de la edición más reciente
     for i, r in enumerate(regs):
-        cambio = {v: n for v, n in zip((r["upm"], r["estrato"], r["factor"]), dis) if v and v != n and v in t[i].columns}
+        cambio = {v: n for v, n in zip((r["upm"], r["estrato"], r["factor"]), dis) if v and n and v != n and v in t[i].columns and n not in t[i].columns}
         if cambio:
             at = t[i].attrs
             t[i] = t[i].rename(columns=cambio)
@@ -213,6 +232,7 @@ def apilar_ediciones(*tablas, variables=None, solo_comunes=False, cruzar_ruptura
         p = pd.DataFrame({c: (x[c].astype(object) if isinstance(x[c].dtype, pd.CategoricalDtype) else x[c]) if c in x.columns else pd.Series([None] * len(x), index=x.index, dtype=object) for c in quedan})
         p["_edicion"] = o
         partes.append(p)
+    _mismo_tipo(partes)
     out = pd.concat(partes, ignore_index=True).copy()
     trim = [a["edicion"] * 4 + (a.get("trimestre") or 0) for a in aa]
     # En la ENOE cada vivienda permanece cinco trimestres: sólo dentro de esa ventana comparten muestra
@@ -266,6 +286,13 @@ def comparar_ediciones(datos, variable, ediciones=None, por=None, tipo="media", 
     sin = [e for e in ed if np.isnan(y[ola == e]).all()]
     if sin:
         alto(f"La variable {variable} no existe en {y_lista(sin)}.")
+    if deflactor is not None:
+        if not (np.isfinite(deflactor) and deflactor > 0):
+            alto("deflactor debe ser un número positivo.")
+        if tipo == "razon":
+            avisar(True, "!", "El deflactor no se aplica a las razones: la ola inicial queda en sus propios precios.")
+    if mensajes:
+        avisar_faltantes(d, variable, denominador, por, "razon" if tipo == "total" else tipo)
     if deflactor is not None and tipo != "razon":
         y = np.where(ola == ed[0], y * deflactor, y)
     binaria = np.isin(y[~np.isnan(y)], (0, 1)).all()
@@ -279,14 +306,25 @@ def comparar_ediciones(datos, variable, ediciones=None, por=None, tipo="media", 
         V = d.varianza(np.column_stack([i1, i2]), u1 | u2)
         c, p = np.array([-1.0, 1.0]), np.array([-e2 / e1**2, 1 / e1]) if e1 else np.full(2, np.nan)
         se, sp = np.sqrt(max(c @ V @ c, 0)), np.sqrt(max(p @ V @ p, 0)) if e1 else np.nan
+        # Un grupo que sólo existe en una ola, o sin variación, no se puede comparar
+        if not u1.any() or not u2.any():
+            f.append((*g, *[np.nan] * 9, None))
+            continue
+        if not se > 1e-9 * max(abs(e1), abs(e2)):
+            se = sp = np.nan
         dif, pct = (e2 - e1) * escala, 100 * (e2 / e1 - 1) if e1 else np.nan
         li, ls = dif - z * se * escala, dif + z * se * escala
-        f.append((*g, e1 * escala, e2 * escala, dif, se * escala, li, ls, pct, pct - 100 * z * sp, pct + 100 * z * sp, bool(li > 0 or ls < 0)))
+        f.append((*g, e1 * escala, e2 * escala, dif, se * escala, li, ls, pct, pct - 100 * z * sp, pct + 100 * z * sp, None if np.isnan(li) else bool(li > 0 or ls < 0)))
     out = pd.DataFrame(f, columns=[*por, f"est_{ed[0]}", f"est_{ed[1]}", "diferencia", "ee_diferencia", "li", "ls", "cambio_pct", "li_pct", "ls_pct", "significativa"])
+    vacias = int(out["significativa"].isna().sum())
+    if not vacias:
+        out["significativa"] = out["significativa"].astype(bool)
     if mensajes:
         avisar(True, "✔", f"Cambio de {variable} entre {ed[0]} y {ed[1]}" + (f" en {len(out)} grupos" if por else "") + f", con intervalos al {round(100 * confianza)} %"
                + (f" y la ola inicial a precios de la final (×{deflactor:.6g})" if deflactor is not None else "") + ".")
-        ns = int((~out["significativa"]).sum())
+        if vacias:
+            avisar(True, "!", f"{vacias} {pl(vacias, 'comparación quedó vacía', 'comparaciones quedaron vacías')}: el grupo no existe en las dos olas o su error no se puede medir.")
+        ns = int((out["significativa"] == False).sum())  # noqa: E712
         if ns:
             avisar(True, "ℹ", f"{ns} {pl(ns, 'diferencia no es estadísticamente significativa: no la', 'diferencias no son estadísticamente significativas: no las')} reportes como cambio.")
         r = datos.attrs.get("revision")

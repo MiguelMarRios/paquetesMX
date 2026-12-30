@@ -47,6 +47,9 @@ class Diseno:
         c = pd.Series(condicion)
         if len(c) != len(self.datos):
             alto("El filtro no tiene el mismo largo que los datos.")
+        k = int((c.isna().to_numpy() & self.dentro).sum())
+        if k:
+            avisar(True, "!", f"{num(k)} {pl(k, 'registro no tiene', 'registros no tienen')} el dato que pide el filtro y {pl(k, 'quedó', 'quedaron')} fuera.")
         nuevo = copy.copy(self)
         nuevo.dentro = self.dentro & c.fillna(False).astype(bool).to_numpy()
         return nuevo
@@ -98,13 +101,21 @@ def disenar(datos, filtro=None, upm=None, estrato=None, factor=None, mensajes=Tr
         faltan = [v for v in (upm, estrato, factor) if v is not None and v not in datos.columns]
         if faltan:
             alto(f"No encontré estas columnas: {y_lista(faltan)}.")
-    w = b.numeros(datos[factor]) if factor else np.ones(len(datos))
+    w = b.numero_seguro(datos[factor], factor) if factor else np.ones(len(datos))
     ok = w > 0
     if not ok.all():
         datos = datos[ok]
         w = w[ok]
     datos = datos.reset_index(drop=True)
     n = len(datos)
+    if not n:
+        alto(f"Ningún registro tiene factor de expansión en {factor}.")
+    # pandas.factorize() da -1 a lo vacío, y ese -1 caería en el último estrato
+    for v in (upm, estrato):
+        k = sum(b.llave(z) is None for z in datos[v].array) if v else 0
+        if k:
+            alto(f"{v} está vacía en {num(k)} {pl(k, 'registro', 'registros')} con factor de expansión.",
+                 "Sin UPM y estrato el error estándar sale mal. Revisa la lectura del archivo antes de seguir.")
     texto = lambda v: datos[v].astype(object).to_numpy() if v else np.zeros(n, int)
     e, u = texto(estrato), datos[upm].astype(object).to_numpy() if upm else np.arange(n)
     if junta:
@@ -175,6 +186,38 @@ def grupos_de(datos, dentro, por):
     return out
 
 
+def avisar_faltantes(diseno, variable, denominador, por, tipo):
+    """Dice qué casos quedan fuera del cálculo y cuánta población representan."""
+    v, m, w, a = diseno.datos, diseno.dentro, diseno.peso, diseno.marca
+    vacio = lambda c: np.array([b.vacio(z) for z in v[c].array], bool) if v[c].dtype == object else v[c].isna().to_numpy()
+
+    def dice(que, donde, cola):
+        que = que & m
+        if que.any() and not que[m].all():
+            k = int(que.sum())
+            avisar(True, "!", f"{num(k)} {pl(k, 'caso', 'casos')} ({100 * w[que].sum() / w[m].sum():.1f} % de la población) sin dato en {y_lista(donde)}: {cola}")
+    cols = [variable, *([denominador] if denominador else [])]
+    falta = np.any([vacio(c) for c in cols], axis=0)
+    dice(falta, cols, "el total no los cuenta, así que queda por debajo del real." if tipo == "total" else "no entran al cálculo.")
+    if por:
+        dice(~falta & np.any([v[p].isna().to_numpy() for p in por], axis=0), por, "no aparecen en ningún grupo.")
+    if a is None:
+        return
+    if tipo == "total" and a.get("apilada") and a["encuesta"] != "ensanut" and "_edicion" not in por and v.loc[m, "_edicion"].nunique() > 1:
+        avisar(True, "!", 'Hay varias ediciones juntas y el total las suma. Usa por="_edicion" para verlas por separado.')
+    # Códigos como 9 o 99 "no sabe" entrarían al promedio como si fueran cantidades
+    if not a.get("codificada"):
+        t = pd.DataFrame()
+        t.attrs = {k: z for k, z in v.attrs.items()} | {"encuestasMX": a}
+        dic = b.dic_de(t, False)
+        for c in cols if dic else []:
+            k = dic["codigos"][dic["codigos"]["variable"] == c]
+            k = {b.llave(x) for x, e in zip(k["valor"], k["etiqueta"]) if b.clase_especial(e) != ""} - {None, "0"}
+            n = sum(b.llave(z) in k for z in v.loc[m, c].array) if k else 0
+            if n:
+                avisar(True, "!", f"{num(n)} {pl(n, 'caso trae', 'casos traen')} en {c} un código de “no sabe” o “no aplica” ({y_lista(sorted(k))}) y {pl(n, 'está', 'están')} entrando como número. Usa codificar() antes de disenar().")
+
+
 def estimar(diseno, variable, por=None, tipo="media", denominador=None, escala=None, confianza=0.90, mensajes=True):
     """Media, porcentaje, total o razón, con error, intervalo y precisión.
 
@@ -190,6 +233,8 @@ def estimar(diseno, variable, por=None, tipo="media", denominador=None, escala=N
     for x in [variable, *([denominador] if denominador else []), *por]:
         if x not in v.columns:
             alto(f"No encontré la variable {x!r}.")
+    if mensajes:
+        avisar_faltantes(diseno, variable, denominador, por, tipo)
     a = diseno.marca
     if a and a["encuesta"] == "ensanut" and set(por) & {"entidad", "cve_ent", "estado", "desc_ent"} and not {2021, 2022, 2023, 2024} <= set(como_lista(a["edicion"])):
         avisar(True, "!", "La ENSANUT de un solo año no representa a los estados: el INSP junta 2020 o 2021 a 2024. Usa ensanutMX.apilar_ensanut(range(2021, 2025)), o estima por region.")
@@ -214,17 +259,23 @@ def estimar(diseno, variable, por=None, tipo="media", denominador=None, escala=N
         if escala is None:
             escala = 100 if tipo == "razon" or (tipo == "media" and binaria) else 1
     den = b.a_numero(v[denominador], denominador) if denominador else None
-    f = []
+    f, sin_error = [], 0
     for g, m in grupos:
         for z, y in ys:
             e, inf, usa = influencia(diseno, y, den, m, tipo)
             se = np.sqrt(max(diseno.varianza(inf, usa)[0, 0], 0)) if usa.any() else np.nan
+            # Una sola UPM, o todos con la misma respuesta, da error cero. No es precisión perfecta: es que no se puede medir
+            if usa.any() and ((diseno.n_upm < len(v) and len(np.unique(diseno.upm[usa])) < 2) or not se > 1e-9 * abs(e)):
+                se = np.nan
+                sin_error += 1
             f.append((*g, *z, e * escala, se * escala, int((m & ~np.isnan(y)).sum())))
     out = pd.DataFrame(f, columns=[*por, *(["respuesta"] if respuestas else []), "estimacion", "error_estandar", "n_muestra"])
     q = stats.norm.ppf(1 - (1 - confianza) / 2)
     with np.errstate(divide="ignore", invalid="ignore"):
         out["cv"] = 100 * out["error_estandar"] / out["estimacion"].abs()
     out["li"], out["ls"] = out["estimacion"] - q * out["error_estandar"], out["estimacion"] + q * out["error_estandar"]
+    if tipo == "media" and binaria:
+        out["li"], out["ls"] = out["li"].clip(lower=0), out["ls"].clip(upper=escala)
     out["precision"] = calificar(out["cv"])
     out = out[[*por, *(["respuesta"] if respuestas else []), "estimacion", "error_estandar", "cv", "li", "ls", "n_muestra", "precision"]]
     if mensajes:
@@ -233,6 +284,8 @@ def estimar(diseno, variable, por=None, tipo="media", denominador=None, escala=N
         avisar(True, "✔", f"{que} de {variable}" + (f" entre {denominador}" if denominador else "") + (f" en {len(grupos)} grupos" if por else "") + f", con intervalos al {round(100 * confianza)} %.")
         if nb:
             avisar(True, "!", f"{nb} {pl(nb, 'estimación tiene', 'estimaciones tienen')} precisión baja (coeficiente de variación mayor a 30 %): no las publiques sin advertirlo.")
+        if sin_error:
+            avisar(True, "!", f"{sin_error} {pl(sin_error, 'estimación no tiene', 'estimaciones no tienen')} error estándar: hay una sola UPM o todos los casos son iguales. No significa que {pl(sin_error, 'sea exacta', 'sean exactas')}.")
         if nm:
             avisar(True, "ℹ", f"{nm} {pl(nm, 'estimación tiene', 'estimaciones tienen')} precisión moderada: úsalas con cautela.")
     return out

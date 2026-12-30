@@ -11,7 +11,7 @@ import pandas as pd
 from ._comun import (ErrorMx, alto, avisar, cada_uno, como_lista, datos_del_paquete, exige_tabla, leer_json, lista_citada,
                      normalizar, parecido, pl, rellenar, sin_acentos, vacio, ver, y_lista)
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 __all__ = ["limpiar_estados", "limpiar_municipios", "validar_estados", "validar_municipios", "completar_territorio", "as_cve_ent",
            "as_cvegeo", "as_nombre_estado", "as_nombre_municipio", "es_cve_ent", "es_cvegeo", "formatear_cve_ent", "formatear_cvegeo",
            "a_municipios_2020", "nombres_estados", "nombres_municipios", "ubicar_municipios", "estados", "municipios", "cambios_municipales", "ErrorMx"]

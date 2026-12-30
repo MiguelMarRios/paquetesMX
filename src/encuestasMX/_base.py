@@ -5,7 +5,7 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-from territorioMX._comun import alto, avisar, leer_json, plano, vacio, y_lista
+from territorioMX._comun import alto, avisar, leer_json, plano, vacio, y_lista, num
 
 
 class Ligero(dict):
@@ -332,3 +332,30 @@ def numeros(s):
     if isinstance(s.dtype, pd.CategoricalDtype):
         s = s.astype(object)
     return pd.to_numeric(s, errors="coerce").to_numpy(float, na_value=np.nan)
+
+
+def numero_seguro(s, nombre):
+    """La columna como número. Se detiene ante "1,250.4" en vez de dejarlo vacío: así se pierden los ponderadores."""
+    s = pd.Series(s)
+    if isinstance(s.dtype, pd.CategoricalDtype):
+        s = s.astype(object)
+    if pd.api.types.is_numeric_dtype(s):
+        y = s.to_numpy(float, na_value=np.nan)
+    else:
+        t = s.map(lambda v: v.strip() if isinstance(v, str) else v)
+        y = pd.to_numeric(t, errors="coerce").to_numpy(float, na_value=np.nan)
+        mal = np.isnan(y) & ~np.array([llave(v) is None for v in t.array], bool)
+        if mal.any():
+            k = int(mal.sum())
+            alto(f"La columna {nombre} trae {num(k)} {'valor' if k == 1 else 'valores'} que no se pueden leer como número, como {t[mal].iloc[0]!r}.",
+                 "Revisa la coma decimal o de miles. revisar_datos() y corregir_datos() ayudan.")
+    if np.isinf(y).any():
+        alto(f"La columna {nombre} trae valores infinitos.")
+    return y
+
+
+def clave_municipal(s):
+    """Municipio de 5 dígitos desde ubica_geo, que en ediciones viejas trae 9 (con localidad)."""
+    n = numeros(s)
+    largo = 9 if np.nanmax(np.r_[0, n]) > 99999 or any(isinstance(v, str) and len(v.strip()) > 5 for v in s.array) else 5
+    return pd.Series([None if v != v else str(int(v)).zfill(largo)[:5] for v in n], index=s.index, dtype=object)

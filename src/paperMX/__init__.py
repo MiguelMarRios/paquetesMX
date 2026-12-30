@@ -16,7 +16,7 @@ from scipy import stats
 
 from territorioMX._comun import ErrorMx, alto, avisar, necesita, y_lista
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 __all__ = ["idioma", "tabla_descriptivos", "tabla_modelos", "tabla_sem", "tabla_correlaciones", "tabla_estimaciones", "tabla_libre", "Tabla", "figura",
            "guardar_figura", "con_cuadricula", "en_word", "en_excel", "ErrorMx"]
 

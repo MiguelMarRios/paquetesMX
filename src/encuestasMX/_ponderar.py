@@ -5,6 +5,7 @@ import pandas as pd
 from territorioMX import as_cve_ent
 from territorioMX._comun import alto, avisar, como_lista, num, pl, tabla, y_lista
 
+from ._base import numero_seguro
 from ._diseno import Diseno
 
 
@@ -37,7 +38,9 @@ def grupos_edad(edad):
 
 def tamano_efectivo(pesos):
     """Cuántos casos sin ponderar darían la misma precisión (Kish)."""
-    w = np.asarray(pesos, float)
+    w = numero_seguro(pd.Series(pesos), "pesos")
+    if not len(w) or not (w >= 0).all():
+        alto("Los pesos no pueden estar vacíos ni ser negativos.")
     return float(w.sum() ** 2 / (w**2).sum())
 
 
@@ -67,9 +70,15 @@ def calibrar(datos, margenes, peso=None, limites=None, nombre="peso", mensajes=T
     vars_ = list(dict.fromkeys(margenes["variable"]))
     _revisa_columnas(datos, vars_)
     n = len(datos)
-    w = np.ones(n) if peso is None else pd.to_numeric(datos[peso], errors="coerce").to_numpy(float, na_value=np.nan)
+    w = np.ones(n) if peso is None else numero_seguro(datos[peso], peso)
     if not (w > 0).all():
         alto("Los pesos iniciales deben ser positivos y sin vacíos.")
+    if "total" not in margenes:
+        su = margenes.groupby("variable", sort=False)["pct"].sum(min_count=1)
+        if margenes["pct"].isna().any() or ((su - 100).abs() > 1).any():
+            alto("pct debe sumar 100 en cada variable y suma: " + y_lista(f"{k} ({z:.1f})" for k, z in su.items()) + ".", "Si son proporciones de 0 a 1, multiplícalas por 100.")
+    if not (margenes["total" if "total" in margenes else "pct"] > 0).all():
+        alto("Los márgenes deben ser números positivos, sin vacíos.")
     cods, cats, metas = {}, {}, {}
     for v in vars_:
         o = margenes[margenes["variable"] == v]
@@ -130,6 +139,8 @@ def calibrar(datos, margenes, peso=None, limites=None, nombre="peso", mensajes=T
     out.attrs = {**datos.attrs, "calibracion": {"peso": nombre, "variables": vars_, "categorias": cats}}
     if mensajes:
         ne, k = tamano_efectivo(w), len(vars_)
+        if datos.attrs.get("encuestasMX"):
+            avisar(True, "!", "Esta tabla es de una encuesta con UPM y estratos, pero disenar_calibrado() no los toma en cuenta: el error saldría más chico de lo que es.")
         avisar(True, "✔", f"Calibré {num(n)} casos a {k} {pl(k, 'variable', 'variables')} ({y_lista(vars_)}); los pesos suman {num(w.sum())}.")
         err = (comp["pct_ponderado"] - comp["pct_objetivo"]).abs().max()
         if err > .5:
@@ -152,7 +163,14 @@ def comparar_composicion(datos, margenes, peso=None):
         meta = (o["total"] if "total" in o else o["pct"]).to_numpy(float)
         c = pd.Categorical(datos[v].astype(object).map(str, na_action="ignore"), [str(x) for x in o["categoria"]]).codes
         ok = c >= 0
-        w = np.ones(ok.sum()) if peso is None else datos[peso].to_numpy(float)[ok]
+        sobran = [str(z) for z in datos[v].dropna().unique() if str(z) not in {str(x) for x in o["categoria"]}]
+        if sobran:
+            avisar(True, "!", f"Estas categorías de {v} no están en los márgenes y quedan fuera: {y_lista(sobran)}.")
+        if not ok.all():
+            avisar(True, "!", f"{num((~ok).sum())} {pl((~ok).sum(), 'caso', 'casos')} sin categoría válida en {v}: los porcentajes son sobre el resto.")
+        w = np.ones(ok.sum()) if peso is None else numero_seguro(datos[peso], peso)[ok]
+        if not (w >= 0).all():
+            alto("Los pesos no pueden estar vacíos ni ser negativos.")
         a, p = np.bincount(c[ok], minlength=len(meta)), np.bincount(c[ok], w, len(meta))
         f += [(v, k, *z) for k, *z in zip(o["categoria"], 100 * a / a.sum(), 100 * p / p.sum(), 100 * meta / meta.sum())]
     out = pd.DataFrame(f, columns=["variable", "categoria", "pct_muestra", "pct_ponderado", "pct_objetivo"])
@@ -169,7 +187,9 @@ def ponderar_propension(panel, referencia, variables, peso_referencia, nombre="p
                 alto(f"{q} no tiene la variable {v!r}.")
     if peso_referencia not in referencia.columns:
         alto(f"La referencia no tiene la columna {peso_referencia!r}.")
-    wr = pd.to_numeric(referencia[peso_referencia]).to_numpy(float)
+    wr = numero_seguro(referencia[peso_referencia], peso_referencia)
+    if not (wr > 0).all():
+        alto(f"{peso_referencia} debe ser positivo y sin vacíos en la referencia.")
     np_, cols = len(panel), [np.ones(len(panel) + len(referencia))]
     for v in variables:
         a, r = panel[v].astype(object), referencia[v].astype(object)

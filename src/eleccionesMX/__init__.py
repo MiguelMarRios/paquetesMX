@@ -15,7 +15,7 @@ import pandas as pd
 import territorioMX as tx
 from territorioMX._comun import ErrorMx, avisar
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 __all__ = ["elecciones_disponibles", "obtener_votos", "calcular_competencia", "comparar_votos", "historia_votos", "mapa_votos", "ErrorMx"]
 PARTIDOS = ["morena", "pan", "pri", "prd", "pvem", "pt", "mc", "independientes", "otros", "coalicion"]
 TIPOS = ["presidencia", "senadurias", "diputaciones", "gubernatura", "diputaciones_locales", "ayuntamientos"]

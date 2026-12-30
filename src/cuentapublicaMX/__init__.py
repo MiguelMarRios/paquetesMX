@@ -16,7 +16,7 @@ import territorioMX as tx
 from eleccionesMX import _filtra, _lista
 from territorioMX._comun import ErrorMx, avisar
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 __all__ = ["obtener_auditorias", "obtener_finanzas", "obtener_gasto_estados", "obtener_presupuesto", "descargar_asf", "ErrorMx"]
 _N = ["auditorias", "acciones", "pliegos", "observado", "concluido", "en_seguimiento", "en_investigacion"]
 _TABLAS = ["auditorias_municipio", "auditorias_estado", "finanzas_municipio", "finanzas_estado", "gasto_estados", "presupuesto_federal"]
@@ -133,7 +133,7 @@ def obtener_finanzas(anio=None, estado=None, municipio=None, formato="porcentaje
         return d
     d, pob = _nombra(d)
     pr = ["impuestos", "derechos", "productos", "aprovechamientos", "mejoras"]
-    d["ingresos_propios"] = d[pr].sum(axis=1)
+    d["ingresos_propios"] = d[pr].sum(axis=1, min_count=1)
     ing = pr + ["participaciones", "aportaciones", "financiamiento", "ingresos_propios"]
     gas = [c for c in d if c not in ing + ["anio", "cvegeo", "cve_ent", "nombre_estado", "nombre_municipio", "ingreso_total", "gasto_total"]]
     if formato == "porcentaje":

@@ -13,7 +13,7 @@ import pandas as pd
 import territorioMX as tx
 from territorioMX._comun import ErrorMx, alto, avisar, como_lista, datos_del_paquete, exige_tabla, leer_json, necesita, num, pl, ver, y_lista
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 _DATOS = ["hogares_ejemplo", "cobertura_mx", "estados_mx", "fondo_mx"]
 __getattr__ = datos_del_paquete("hwiseMX", _DATOS)
 __all__ = ["items_hwise", "calcular_hwise", "comparar_hwise", "leer_ensanut_agua", "consultar_claves_ensanut", "guia_descarga_ensanut", "items_ensanut", "revisar_ponderador",
@@ -287,11 +287,14 @@ def _diseno(datos, ins, tub, por, w, upm, est):
     f = [c for c in (ins, tub, por, w, upm, est) if c is not None and c not in datos.columns]
     if f:
         alto(f"Estas columnas no están en datos: {y_lista(f)}.")
-    peso = np.ones(len(datos)) if w is None else pd.to_numeric(datos[w], errors="coerce").to_numpy(float, na_value=np.nan)
-    if np.isnan(peso).any() or (peso < 0).any():
+    from encuestasMX._base import llave, numero_seguro
+    peso = np.ones(len(datos)) if w is None else numero_seguro(datos[w], w)
+    if np.isnan(peso).any() or (peso < 0).any() or not (peso > 0).any():
         alto("El ponderador debe ser numérico, sin vacíos ni negativos.", "Revísalo con revisar_ponderador().")
-    if datos[upm].isna().any():
-        alto("upm tiene valores vacíos.")
+    for v, q in ((upm, "upm"), (est, "estrato")):
+        if v is not None and any(llave(z) is None for z in datos[v].array):
+            alto(f"{q} tiene valores vacíos.")
+    datos, peso = datos[peso > 0], peso[peso > 0]
     t = pd.DataFrame({"ins": _cero_uno(datos[ins], ins), "tub": np.nan if tub is None else _cero_uno(datos[tub], tub),
                       "por": "total" if por is None else datos[por].astype(object).to_numpy()})
     return Diseno(t, peso, datos[upm].astype(object).to_numpy(), np.zeros(len(t)) if est is None else datos[est].astype(object).to_numpy(), None, w or "1")
@@ -301,6 +304,12 @@ def _prop(d, y, m):
     from encuestasMX._diseno import influencia
     e, i, u = influencia(d, y, None, m, "media")
     return e, float(np.sqrt(d.varianza(i, u)[0, 0])) if u.any() else np.nan
+
+
+def _sin_dato(d, que, donde, de=None):
+    if que.any():
+        k, w = int(que.sum()), d.peso
+        avisar(True, "!", f"{num(k)} {pl(k, 'hogar', 'hogares')} ({100 * w[que].sum() / w[slice(None) if de is None else de].sum():.1f} %) sin dato en {donde}: no {pl(k, 'entra', 'entran')} al cálculo.")
 
 
 def _ic(p, se):
@@ -318,17 +327,22 @@ def estimar_agua(datos, inseguro, por="cve_ent", upm="upm", estrato=None, ponder
     d = _diseno(datos, inseguro, tuberia, por, ponderador, upm, estrato)
     t = d.datos
     y, tub = t["ins"].to_numpy(), t["tub"].to_numpy()
+    if mensajes:
+        _sin_dato(d, np.isnan(y), "la escala")
+        _sin_dato(d, t["por"].isna().to_numpy() & ~np.isnan(y), por, ~np.isnan(y))
     f = []
     for g in sorted(t.loc[t["ins"].notna() & t["por"].notna(), "por"].unique(), key=str):
         m = (t["por"] == g).to_numpy(bool) & ~np.isnan(y)
         u = len(np.unique(d.upm[m]))
         p, se = _prop(d, y, m)
-        se = se if u > 1 else np.nan
+        # Una UPM, o todos iguales: el error cero no es precisión, es que no se puede medir
+        se = se if u > 1 and se > 1e-9 else np.nan
         li, ls = _ic(p, se)
         cv = se / p if p > 0 else np.nan
         r = [g, int(m.sum()), u, p, se, li, ls, cv, "baja" if not cv < .30 else "moderada" if cv >= .15 else "alta"]
         if tuberia:
-            r += _prop(d, tub, m & (y == 1))
+            o, eo = _prop(d, tub, m & (y == 1))
+            r += [o, eo if eo > 1e-9 else np.nan]
         f.append(r)
     out = pd.DataFrame(f, columns=[por or "total", "n", "upms", "inseguridad", "ee", "li", "ls", "cv", "precision"] + (["oculta", "oculta_ee"] if tuberia else []))
     if mensajes:
@@ -354,6 +368,8 @@ def brecha_agua(datos, inseguro, tuberia, upm="upm", estrato=None, ponderador=No
     d = _diseno(datos, inseguro, tuberia, None, ponderador, upm, estrato)
     y, t = d.datos["ins"].to_numpy(), d.datos["tub"].to_numpy()
     m = ~np.isnan(y) & ~np.isnan(t)
+    _sin_dato(d, np.isnan(y), "la escala")
+    _sin_dato(d, np.isnan(t) & ~np.isnan(y), "la tubería", ~np.isnan(y))
     if not (y[m] == 1).any():
         alto("No hay hogares con inseguridad hídrica en datos.")
     g = [("Con tubería y segura", 0, 1), ("Con tubería e insegura", 1, 1), ("Sin tubería y segura", 0, 0), ("Sin tubería e insegura", 1, 0)]

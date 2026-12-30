@@ -21,7 +21,7 @@ from encuestasMX import _base as b
 from encuestasMX._leer import _reparar
 from territorioMX._comun import ErrorMx, alto, avisar, como_lista, leer_json, num, pl, plano, ver, y_lista
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 __all__ = ["ensanut_disponible", "buscar_ensanut", "descargar_ensanut", "leer_ensanut", "apilar_ensanut", "preguntas_ensanut", "agregar_hwise", "menciono", "guardar_ensanut", "ErrorMx"]
 opciones = {"carpeta": None}
 _NUEVAS = leer_json("ensanutMX", "nuevas_columnas")
@@ -129,12 +129,15 @@ def _csv(crudo):
     d = pd.read_csv(io.BytesIO(crudo), dtype=str, sep=";" if linea.count(b";") > linea.count(b",") else ",", encoding="latin-1", keep_default_na=False, na_filter=False, index_col=False, low_memory=False)
     d.columns = [_reparar(c).replace("\ufeff", "").replace('"', "").strip().lower() for c in d.columns]
     d = d.loc[:, ~d.columns.duplicated()]
+    sep = ";" if linea.count(b";") > linea.count(b",") else ","
     n = {}
     for c in d.columns:
         i, u = pd.factorize(d[c])
         # El archivo usa un espacio para lo que se saltó por pase
         n[c] = pd.Series(np.array([_reparar(v) or None for v in u] + [None], dtype=object)[i], index=d.index, dtype=object)
-    return pd.DataFrame(n)
+    o = pd.DataFrame(n)
+    o.attrs["sep"] = sep
+    return o
 
 
 def _armar_dic(variable, etiqueta, tipo, cv, cx, ce):
@@ -343,10 +346,15 @@ def leer_ensanut(anio, tabla="hogar", codificar=True, nombres="claros", archivo=
         if v in d.columns and d[v].dtype == object:
             i, u = pd.factorize(d[v])
             u = [str(x) for x in u]
-            if any(re.fullmatch(r"-?\d*,\d+", x) for x in u):
-                u = [x.replace(",", ".", 1) for x in u]
+            # En un archivo separado por ";" la coma es decimal; en uno separado por "," sólo puede ser de miles
+            if any("," in x for x in u):
+                if d.attrs.get("sep") != ",":
+                    u = [x.replace(",", ".", 1) for x in u]
+                elif all(re.fullmatch(r"-?\d{1,3}(,\d{3})*(\.\d+)?|-?\d*\.?\d+", x) for x in u):
+                    u = [x.replace(",", "") for x in u]
             if all(b.es_numero(x) for x in u):
                 d[v] = np.array([float(x) for x in u] + [np.nan])[i]
+    d.attrs.pop("sep", None)
     upm, reg = _diseno_de(d, tabla)
     if upm == "mi_upm":
         d = d.rename(columns={"mi_upm": "upm"})
