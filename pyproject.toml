@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paquetesMX"
-version = "0.5.2"
+version = "0.5.3"
 description = "Encuestas, territorio, agua y mapas de México para Python: territorioMX, contextoMX, encuestasMX, ensanutMX, hwiseMX, eleccionesMX, cuentapublicaMX, graficasMX, atajosMX y paperMX"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = "AGPL-3.0-only"
 authors = [{ name = "Miguel Ángel Martínez Ríos", email = "p42538@correo.uia.mx" }]
 dependencies = ["pandas>=2.1", "numpy>=1.26", "scipy>=1.11"]
 

@@ -21,7 +21,7 @@ from encuestasMX import _base as b
 from encuestasMX._leer import _reparar
 from territorioMX._comun import ErrorMx, alto, avisar, como_lista, leer_json, num, pl, plano, ver, y_lista
 
-__version__ = "0.5.2"
+__version__ = "0.5.3"
 __all__ = ["ensanut_disponible", "buscar_ensanut", "descargar_ensanut", "leer_ensanut", "apilar_ensanut", "preguntas_ensanut", "agregar_hwise", "menciono", "guardar_ensanut", "ErrorMx"]
 opciones = {"carpeta": None}
 _NUEVAS = leer_json("ensanutMX", "nuevas_columnas")

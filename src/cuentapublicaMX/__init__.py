@@ -16,7 +16,7 @@ import territorioMX as tx
 from eleccionesMX import _filtra, _lista
 from territorioMX._comun import ErrorMx, avisar
 
-__version__ = "0.5.2"
+__version__ = "0.5.3"
 __all__ = ["obtener_auditorias", "obtener_finanzas", "obtener_gasto_estados", "obtener_presupuesto", "descargar_asf", "ErrorMx"]
 _N = ["auditorias", "acciones", "pliegos", "observado", "concluido", "en_seguimiento", "en_investigacion"]
 _TABLAS = ["auditorias_municipio", "auditorias_estado", "finanzas_municipio", "finanzas_estado", "gasto_estados", "presupuesto_federal"]

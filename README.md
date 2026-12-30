@@ -88,8 +88,15 @@ Los microdatos son del INEGI y del INSP; respeta sus condiciones de uso y no los
 
 ## Crédito
 
-Hecho por Miguel Ángel Martínez Ríos ([ORCID 0000-0002-6101-4663](https://orcid.org/0000-0002-6101-4663)). Puedes usarlo, adaptarlo y compartirlo, también en trabajo pagado, con la licencia MIT, que obliga a conservar el aviso de autoría en cualquier copia. Si lo usas en un artículo, informe, mapa, clase o nota, da el crédito al autor:
+Hecho por Miguel Ángel Martínez Ríos ([ORCID 0000-0002-6101-4663](https://orcid.org/0000-0002-6101-4663)).
 
-> Martínez Ríos, M. Á. (2026). *paquetesMX: Encuestas, territorio, agua, elecciones, dinero público y mapas de México en Python* (versión 0.5.2). https://github.com/MiguelMarRios/paquetesMX
+- **Puedes usarlo, adaptarlo y compartirlo**, también en trabajo pagado, con la licencia [AGPL-3](LICENSE.md): conserva el crédito del autor y, si distribuyes una herramienta hecha con este código o la ofreces por internet, publica su código con la misma licencia.
+- **Productos cerrados:** si no quieres publicar tu código, escribe a p42538@correo.uia.mx para acordar una licencia comercial.
+- **Los nombres y los logos** no van incluidos en la licencia: no los uses para tu propio producto ni para sugerir respaldo.
+- **Los datos** son de las instituciones que los produjeron. Dales crédito también.
+
+Si lo usas en un artículo, reporte, mapa, clase o nota, cítalo así:
+
+> Martínez Ríos, M. Á. (2026). *paquetesMX: Encuestas, territorio, agua, elecciones, dinero público y mapas de México en Python* (versión 0.5.3). https://github.com/MiguelMarRios/paquetesMX
 
 Cita también a la institución que produjo los datos.

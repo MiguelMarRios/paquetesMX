@@ -15,7 +15,7 @@ import encuestasMX as em
 from encuestasMX import _base as b
 from territorioMX._comun import ErrorMx, alto, avisar, como_lista, necesita, num, tabla, ver, y_lista
 
-__version__ = "0.5.2"
+__version__ = "0.5.3"
 __all__ = ["conexion", "tabla_a_sql", "encuesta_a_sql", "archivo_a_sql", "sql", "ver_sql", "buscar_sql", "cerrar_sql", "estimar_todo", "para_tableau", "tablero", "ErrorMx"]
 _con = {"c": None}
 

@@ -16,7 +16,7 @@ from territorioMX._comun import ErrorMx, alto, avisar, como_lista, datos_del_paq
 
 from ._local import censo_local, mapa_local, opciones, poligonos_locales
 
-__version__ = "0.5.2"
+__version__ = "0.5.3"
 _DATOS = ["contexto_municipal", "contexto_municipal_2025", "contexto_ageb", "municipios_geo", "ageb_geo", "flujos_trabajo", "precision_2025"]
 __getattr__ = datos_del_paquete("contextoMX", _DATOS)
 __all__ = ["catalogo_variables", "obtener_contexto", "completar_contexto", "comparar_anios", "comparar_niveles", "obtener_flujos", "mapa_rapido", "mapa_flujos",

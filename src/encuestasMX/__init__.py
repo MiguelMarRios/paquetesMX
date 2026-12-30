@@ -18,7 +18,7 @@ from ._sem import ajustar_sem, correlacion_policorica
 from ._sugerencias import activar_sugerencias, sugerir
 from ._tiempo import apilar_ediciones, armonizar, comparar_ediciones, revisar_variables, unir_tablas
 
-__version__ = "0.5.2"
+__version__ = "0.5.3"
 __getattr__ = datos_del_paquete("encuestasMX", ["margenes_poblacion"])
 __all__ = ["resumen_encuestas", "encuestas_disponibles", "leer_encuesta", "marcar_encuesta", "consultar_diccionario", "poner_diccionario", "codificar", "revisar_datos",
            "corregir_datos", "ver_correcciones", "disenar", "estimar", "estimar_areas", "estimar_local", "unir_tablas", "armonizar", "revisar_variables", "apilar_ediciones", "comparar_ediciones",

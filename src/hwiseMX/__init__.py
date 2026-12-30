@@ -13,7 +13,7 @@ import pandas as pd
 import territorioMX as tx
 from territorioMX._comun import ErrorMx, alto, avisar, como_lista, datos_del_paquete, exige_tabla, leer_json, necesita, num, pl, ver, y_lista
 
-__version__ = "0.5.2"
+__version__ = "0.5.3"
 _DATOS = ["hogares_ejemplo", "cobertura_mx", "estados_mx", "fondo_mx"]
 __getattr__ = datos_del_paquete("hwiseMX", _DATOS)
 __all__ = ["items_hwise", "calcular_hwise", "comparar_hwise", "leer_ensanut_agua", "consultar_claves_ensanut", "guia_descarga_ensanut", "items_ensanut", "revisar_ponderador",

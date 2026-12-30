@@ -17,7 +17,7 @@ import pandas as pd
 
 from territorioMX._comun import ErrorMx, alto, avisar, exige_tabla, num, y_lista
 
-__version__ = "0.5.2"
+__version__ = "0.5.3"
 __all__ = ["graficar", "ultimo_codigo", "cerrar_graficas", "copiar_creador", "ErrorMx"]
 _APP = Path(__file__).parent / "app" / "index.html"
 _estado = {"servidor": None, "codigo": None}
