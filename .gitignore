@@ -1,0 +1,7 @@
+dist/
+build/
+*.egg-info/
+__pycache__/
+par/
+arma_datos.py
+.pytest_cache/

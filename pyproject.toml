@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paquetesMX"
+version = "0.5.1"
+description = "Encuestas, territorio, agua y mapas de México para Python: territorioMX, contextoMX, encuestasMX, ensanutMX, hwiseMX, eleccionesMX, cuentapublicaMX, graficasMX, atajosMX y paperMX"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Miguel Ángel Martínez Ríos", email = "p42538@correo.uia.mx" }]
+dependencies = ["pandas>=2.1", "numpy>=1.26", "scipy>=1.11"]
+
+[project.optional-dependencies]
+mapas = ["geopandas>=0.14", "matplotlib>=3.8", "folium>=0.15"]
+word = ["python-docx>=1.1", "openpyxl>=3.1", "matplotlib>=3.8"]
+sql = ["duckdb>=1.0"]
+tablero = ["shiny>=1.0", "matplotlib>=3.8", "duckdb>=1.0", "geopandas>=0.14"]
+todo = ["geopandas>=0.14", "matplotlib>=3.8", "folium>=0.15", "duckdb>=1.0", "shiny>=1.0", "plotnine>=0.13", "python-docx>=1.1", "openpyxl>=3.1", "statsmodels>=0.14.3"]
+pruebas = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"*" = ["datos/*.gz", "app/*.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
